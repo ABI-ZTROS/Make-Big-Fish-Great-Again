@@ -1,0 +1,9 @@
+# mbfga bundle patch: inserts the MBFGA plugin row into the profile roster.
+# The row references the package by name; exports "." is the node/host half,
+# exports["./client"] the browser half. `config` restates every owned key so a
+# later layer (the user's cordis.patch.yml) can override `defaultGear`.
+- insert:
+    - id: mbfga
+      name: mbfga
+      config:
+        defaultGear: moderate

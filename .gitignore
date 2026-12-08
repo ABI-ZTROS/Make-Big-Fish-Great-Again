@@ -1,0 +1,43 @@
+# Build artifacts
+node_modules/
+*.tgz
+*.zip
+
+# Logs & local state
+*.log
+npm-debug.log*
+.npm/
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local-only scratch (probes, session archaeology scripts)
+_*.txt
+_*.mjs
+verify-*.mjs
+diagnose-*.mjs
+decode-*.mjs
+scan-*.mjs
+find-*.mjs
+slice-*.mjs
+dump-*.mjs
+list-*.mjs
+head-tail-*.mjs
+analyze-*.mjs
+inspect-*.mjs
+peek*.mjs
+bisect*.mjs
+lexcheck.mjs
+blockcheck.mjs
+topmarks.mjs
+depthtrace.mjs
+find-syntax.mjs
+find-quote.mjs
+find-brace.mjs
+add-fish-*.mjs
+wire-fish.mjs
+strip-zod.mjs
