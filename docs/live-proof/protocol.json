@@ -1,0 +1,1 @@
+{"ok":true,"enabled":true,"footer":true,"fakeCallCount":0,"fakeCallInjections":0,"lastMarkers":0,"pendingSessions":[],"shitDefinition":{"meaning":"a tool call written as TEXT instead of the native tool_calls channel","xmlMarkers":["<invoke","</invoke","<parameter","</parameter"],"lineMarker":"a line whose first token is the word call","verdict":"shit = markers > 0"}}
