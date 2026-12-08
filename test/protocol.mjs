@@ -17,6 +17,8 @@ const ctx = {
   tools: { register() { return () => {}; } },
   webServer: { register(o) { handler = o.handler; return () => {}; } },
   effect(fn) { return fn(); },
+  // advertise the optional services this fake provides (the plugin probes them now)
+  get(name) { return name === 'llm' || name === 'sessionProjections' ? { stub: name } : undefined; },
   on(name, fn) { if (name === 'llm/stream') llmHook = fn; return () => {}; },
 };
 mod.apply(ctx, { defaultGear: 'moderate' });

@@ -11,6 +11,8 @@ const ctx = {
   tools: { register() { return () => {}; } },
   webServer: { register(o) { handler = o.handler; return () => {}; } },
   effect(fn) { return fn(); },
+  // advertise the optional services this fake provides
+  get(name) { return name === "llm" || name === "sessionProjections" ? { stub: name } : undefined; },
   on(n, f) {
     if (n === 'llm/stream') llmHook = f;
     if (n === 'session/event') eventHandler = f;
