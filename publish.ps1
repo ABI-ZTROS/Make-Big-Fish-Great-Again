@@ -19,26 +19,30 @@ try {
     Write-Host ""
     Write-Host "=== MBFGA pre-publish check ===" -ForegroundColor Cyan
 
-    Write-Host "[1/4] syntax..." -ForegroundColor Yellow
+    Write-Host "[1/5] syntax..." -ForegroundColor Yellow
     node --check lib/index.js
     if ($LASTEXITCODE -ne 0) { throw "lib/index.js syntax error" }
     node --check lib/client.js
     if ($LASTEXITCODE -ne 0) { throw "lib/client.js syntax error" }
     Write-Host "      OK" -ForegroundColor Green
 
-    Write-Host "[2/4] contract + JSON + tests..." -ForegroundColor Yellow
+    Write-Host "[2/5] contract + JSON + tests..." -ForegroundColor Yellow
     node scripts/prepublish-check.cjs
     if ($LASTEXITCODE -ne 0) { throw "pre-publish check failed" }
 
+    Write-Host "[3/5] bundle contract (dsh.pub / DSH Hub simulation)..." -ForegroundColor Yellow
+    node scripts/verify-bundle-contract.cjs
+    if ($LASTEXITCODE -ne 0) { throw "bundle contract failed -- submission would be rejected" }
+
     if ($GitHubUser) {
-        Write-Host "[3/4] rewrite repo URLs -> $GitHubUser ..." -ForegroundColor Yellow
+        Write-Host "[4/5] rewrite repo URLs -> $GitHubUser ..." -ForegroundColor Yellow
         node scripts/rewrite-repo.cjs $GitHubUser
         if ($LASTEXITCODE -ne 0) { throw "rewrite failed" }
     } else {
-        Write-Host "[3/4] no -GitHubUser given, keeping placeholders" -ForegroundColor DarkGray
+        Write-Host "[4/5] no -GitHubUser given, keeping placeholders" -ForegroundColor DarkGray
     }
 
-    Write-Host "[4/4] pack..." -ForegroundColor Yellow
+    Write-Host "[5/5] pack..." -ForegroundColor Yellow
     Get-ChildItem "$repo\*.tgz" -ErrorAction SilentlyContinue | Remove-Item -Force
     # npm writes its pack summary to stderr; PowerShell 5.1 turns ANY stderr line
     # into a NativeCommandError even under $ErrorActionPreference=Continue.
