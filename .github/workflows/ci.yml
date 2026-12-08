@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax check
+        run: node --check lib/index.js && node --check lib/client.js
+
+      - name: JSON validity (no BOM allowed)
+        run: |
+          node -e "
+          const fs=require('fs');
+          for (const f of ['package.json','locale/zh.json','locale/en.json']) {
+            const b=fs.readFileSync(f);
+            if (b[0]===0xEF && b[1]===0xBB && b[2]===0xBF) { console.error('BOM in '+f); process.exit(1); }
+            JSON.parse(b.toString('utf8'));
+            console.log('ok '+f);
+          }"
+
+      - name: Run all test suites
+        run: |
+          fail=0
+          for f in test/*.mjs; do
+            echo "=== $f ==="
+            node "$f" || fail=1
+          done
+          exit $fail
+
+      - name: Zero-dependency install check
+        run: |
+          npm pack
+          mkdir -p /tmp/zt && cd /tmp/zt
+          echo '{"name":"t","private":true}' > package.json
+          npm install "$GITHUB_WORKSPACE"/mbfga-*.tgz --no-save
+          node -e "import('mbfga').then(m=>{console.log('loaded, gears='+m.GEARS.length); if(m.GEARS.length!==7) process.exit(1)})"
