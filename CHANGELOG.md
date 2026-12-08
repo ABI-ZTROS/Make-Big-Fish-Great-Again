@@ -1,0 +1,61 @@
+# 更新日志 / Changelog
+
+本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)：
+`MAJOR.MINOR.PATCH`
+
+- **MAJOR**：破坏性变更（齿轮 id 重命名、API 端点删除、注入语义改变、状态文件格式不兼容）
+- **MINOR**：向下兼容的新功能（新齿轮、新刹车、新端点、新梗）
+- **PATCH**：向下兼容的修复（bug、文案、阈值微调、性能）
+
+## 版本策略（重要）
+
+| 变更类型 | 版本位 | 用户需要做什么 |
+|---|---|---|
+| 改 `lib/index.js` 宿主逻辑 | 任意 | **重启 DSH**（ESM 固定 URL 加载，模块缓存无法从内部失效） |
+| 改 `lib/client.js` 客户端 | 任意 | 刷新页面（客户端模块会清缓存重载） |
+| 改齿轮文案 / 配置 / 刹车开关 | 任意 | 无需操作，热生效 |
+| 改状态文件格式 | **MAJOR** | 旧 `mbfga-state.json` 会被忽略并重建 |
+
+> 状态文件带 `ver` 字段。读取时版本不匹配直接放弃恢复（不迁移、不猜测），
+> 宁可丢状态也不带病运行。
+
+## [1.0.0] — 2026-12-08
+
+首个公开版本。
+
+### 齿轮
+
+- 七档 token 消耗控制：`conservative` / `moderate` / `slightly-aggressive` /
+  `quite-aggressive` / `insane` / `heavy-engineering` / `auto`
+- `auto`（全自动）：模型每回合强制自选一档并声明，然后按该强度执行
+- 高危档（`insane` / `heavy-engineering`）人类门禁：notice 版本 + 确认词 +
+  宿主签发 challenge + 10 分钟 TTL；可选「无时间限制」但需二级免责确认
+
+### 动态刹车（实时干预）
+
+- `[MBFGA RE-ANCHOR]` 抽风重锚：怀疑词 + 两难词（权重 0.6）+ 短块连发检测，
+  阈值 0.8/千字符，窗口 ≥1500 字符
+- `[MBFGA PRIVILEGE WALL]` 权限墙强制提问：检测「权限墙 + 提权手段」同现
+- `[MBFGA READ-ONCE]` 重读拦截：同一文件读取 ≥6 次
+- `[MBFGA NO-FAKE-CALL]` 伪调用纠正：检测 `<invoke>` / 行首 `call` 后下一轮注入
+- 四道刹车均可通过 `/brakes` 单独开关
+
+### 系统级约束
+
+- 16 条硬约束（`mbfga:hard-rules`，order 20060）
+- 调用协议治理（`mbfga:protocol`，order 20070）
+
+### 记录与观测
+
+- 全存档 token 投影（`mbfgaTokens`）：真 `usage` 优先，字符估算回退并标注来源
+- `/meter` 含 CoT 抽风遥测；`/health` 含档位分布与可选服务可用性
+- `/fish` 战绩系统：滚木/中奖/摸鱼，七级段位
+- 审计落盘 JSONL + 导出
+
+### 工程
+
+- **零运行时依赖**：移除 zod，自带 `.parse` shim
+- **免构建**：纯 ESM，`lib/` 直接可加载
+- **跨版本降级**：`inject` 仅强依赖 tools/webServer/systemPrompt，
+  sessionProjections 与 llm 运行时探测，缺失则降级而非罢工
+- 17 个测试套件，含跨版本、协议闭环、战绩三组防回归护栏
