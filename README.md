@@ -313,3 +313,7 @@ dsh plugin --profile desktop add D:/path/to/mbfga-plugin
 ---
 
 **Make Big Fish Great Again — 因为一条没有牙齿的 prompt，和一句祝福没有区别。**
+## 收录情况
+
+- [DSH Marketplace](https://dshmarketplace.dev) — 已提交 Awesome List
+- [dsh.pub](https://dsh.pub) — 已提交（等待仓库侧 workflow 修复）
