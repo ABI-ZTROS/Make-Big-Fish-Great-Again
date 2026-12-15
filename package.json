@@ -62,5 +62,9 @@
   },
   "author": {
     "name": "THao"
+  },
+  "engines": {
+    "dsh": ">=0.3.0",
+    "node": ">=20"
   }
 }
