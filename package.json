@@ -54,11 +54,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_NAME/mbfga.git"
+    "url": "git+https://github.com/ABI-ZTROS/Make-Big-Fish-Great-Again.git"
   },
-  "homepage": "https://github.com/YOUR_NAME/mbfga#readme",
+  "homepage": "https://github.com/ABI-ZTROS/Make-Big-Fish-Great-Again#readme",
   "bugs": {
-    "url": "https://github.com/YOUR_NAME/mbfga/issues"
+    "url": "https://github.com/ABI-ZTROS/Make-Big-Fish-Great-Again/issues"
   },
   "author": {
     "name": "THao"
