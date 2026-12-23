@@ -19,6 +19,24 @@
 > 状态文件带 `ver` 字段。读取时版本不匹配直接放弃恢复（不迁移、不猜测），
 > 宁可丢状态也不带病运行。
 
+## [1.1.0] — 2026-12-22
+
+### 伪调用检测升级（session-e7860373 turn 17 复盘）
+
+- `PSEUDO_XML_RE` 扩到 `<toolresult>` / `<function_results>` / `<function_calls>` / `<function_call>` / `<tool_call>`
+- 新增**未注册工具名判定**：伪调用标记里的 `<name>` / `<tool_name>` / `name=` 若不在 DSH 注册工具表（`options.tools`）里，即计为伪调用（例如 `ToolSearch` / `client_pwsh`）。注册过的名字（如 `pwsh`）不误报
+- `detectFakeCall(text, toolNames)` 返回 `{markers, unknown}`；旧 `detectFakeCallMarkers` 保留
+
+### 会话报废风险 rot guard
+
+- 风险分 0–100：伪调用 **+45**（首次）/ **+25**（之后每次）；`unknown tool` 结果 **+15**
+- ≥30 → warn；≥70 → **condemned**
+- condemned 会话的 `llm/stream` **直接短路**（`next()` 不再调用模型），返回终止说明流
+- 客户端每 3 秒轮询 `/mbfga/api/rot`，condemned 时弹全屏 modal：「⚠ 会话报废警告 —— 这个对话已经难以通过 Prompt 抢救」+ 触发依据
+- 新端点 `GET /mbfga/api/rot?sessionId=…`，`POST /mbfga/api/rot {action:'revive', sessionId}` 复位
+- `/brakes` 新增 `rotGuard`；`/health` 报 `rot:{condemned,tracked}`；`/protocol` 报 `lastUnknownNames`
+- 新增 `test/rot_guard.mjs`（14 项）
+
 ## [1.0.0] — 2026-12-08
 
 首个公开版本。
