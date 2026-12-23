@@ -7,7 +7,25 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![deps](https://img.shields.io/badge/dependencies-0-brightgreen)
 ![gears](https://img.shields.io/badge/gears-7-orange)
+![brakes](https://img.shields.io/badge/brakes-4%2B1-critical)
 ![rules](https://img.shields.io/badge/hard%20rules-16-red)
+
+---
+
+## 真实效果：它真的会拦下来
+
+这是本插件的**会话报废熔断**触发时的实拍截图（1920×1200 原始尺寸，未做任何美化）：
+
+![会话报废熔断实拍](docs/preview-rot-guard.png)
+
+**画面里发生了什么**：模型连续两轮把工具调用写成文本（伪造了
+`<toolresult>` / `<function_results>` 一整套假的工具返回），风险分从 45 涨到
+70，越过安全线 —— 插件当场终止了这一轮，不再调用模型，并弹出这块血红色警示，
+把这轮的 token 消耗和上下文污染一起踩停。
+
+> 截图不是 mock。它就是 `D:\123.png` 那次真实故障的现场。
+
+---
 
 ## 装它（一条命令）
 
@@ -18,7 +36,7 @@ dsh plugin --profile desktop add mbfga
 或者装本地 tarball（离线可用）：
 
 ```bash
-dsh plugin --profile desktop add ./mbfga-1.0.0.tgz
+dsh plugin --profile desktop add ./mbfga-1.1.0.tgz
 ```
 
 在应用内也可以：Plugin Manager → Install bundle → 指向本包目录。
@@ -31,21 +49,23 @@ dsh plugin --profile desktop add ./mbfga-1.0.0.tgz
 绝大多数「防幻觉 / 控输出」插件的做法是：往系统提示里灌一大段祈使句，然后祈祷模型听话。
 模型读完了，然后照样自言自语、照样反复读同一个文件、照样遇到权限墙自己琢磨提权。
 
-**MBFGA 的不同在于：它不止说，它还盯着、还记账、还会在下一次开口时把话塞回模型嘴里。**
+**MBFGA 的不同在于：它不止说，它还盯着、还记账、还会在下一次开口时把话塞回模型嘴里 ——
+而在灌不进嘴的时候，它会直接把嘴闭上。**
 
 ---
 
 ## 一句话说清它是什么
 
-一个 DSH 插件，做三件别家没同时做的事：
+一个 DSH 插件，做四件别家没同时做的事：
 
 | | 常规做法 | MBFGA 的做法 |
 |---|---|---|
 | 控制强度 | 一段长 prompt，全场景通用 | **七档齿轮**，按任务性质切换，从「一句话」到「工程级交付」 |
 | 防止跑偏 | 写完就不管了 | **实时监听每一条推理**，算出「抽风密度」，超阈值就在下一轮注入纠偏 |
 | 保证执行 | 靠模型自觉 | **四道动态刹车 + 调用协议治理**，检测到问题就强制干预 |
+| 兜住崩坏 | 崩了就崩了，用户自己看着办 | **会话报废熔断**：上下文已被污染到 Prompt 救不回来时，直接终止 + 弹窗 |
 
-> 关键词是**干预**，不是**建议**。
+> 关键词是**干预**，不是**建议**；最后一道是**止损**，不是**再试一次**。
 
 ---
 
@@ -114,12 +134,93 @@ dsh plugin --profile desktop add ./mbfga-1.0.0.tgz
 **病症**：模型把工具调用写成文本——`<invoke>` 标签、行首 `call xxx`——看起来像调了，
 其实一个字都没执行。
 
-**药方**：监听 LLM 流，逐字符扫两类标记。一旦命中，**下一轮直接注入**：
+**药方**：监听 LLM 流，逐字符扫**两族标记**。一旦命中，**下一轮直接注入**：
 
 > 你上一轮把工具调用写成了文本。那个动作没执行，算失败。现在就重新以原生调用发起。
 
 > 这一条是 MBFGA 从 NoShitOutPut 手里接过来的活儿——**但它只报告，MBFGA 还纠正**。
 > 检测 → 干预，闭环。
+
+#### 1.1.0 起：标记家族扩到「假工具结果」+「未注册工具名」
+
+一次真实事故（2026-12-22，`session-e7860373` 第 17 轮）暴露了原正则的盲区：
+模型没有发原生工具调用，而是把**整段伪造的工具往返**写进了正文——
+
+```
+<toolresult>
+<function_results>
+<result>
+<name>ToolSearch</name>
+<output>{"tools":[{"name":"client_read", …}]}</output>
+</result>
+</function_results>
+<assistant>
+<function_calls>
+<function_call><name>client_pwsh</name><arguments>{"command":"…"}</arguments></function_call>
+</function_calls>
+```
+
+旧正则只认 `<invoke>` / `<parameter>` / 行首 `call`，所以那轮报的是「伪调用=无」。
+现在标记家族补齐：
+
+| 家族 | 标记 |
+|---|---|
+| 伪调用块 | `<invoke>` `</invoke>` `<parameter>` `</parameter>` |
+| **伪工具结果** | `<toolresult>` `<function_results>` `<function_calls>` `<function_call>` `<tool_call>` |
+| 行首伪调用 | 一行的第一个 token 是 `call` |
+| **未注册工具名** | 伪调用标记里出现的 `<name>` / `<tool_name>` / `name=`，**若不在本回合 DSH 注册的工具表里**，判为伪造 |
+
+最后一条是关键：`ToolSearch`、`client_pwsh`、`client_read` 这些名字在当时的
+103 个真实工具里**一个都不存在**。名字对不上注册表，就是伪造；而 `pwsh` 这类
+注册过的名字出现在标记里不会误报。检测同时回传名单，弹窗里能直接看到「涉及不存在的工具」。
+
+---
+
+## 第五道防线：会话报废熔断（rot guard）
+
+前面四道刹车都是「下一轮纠正」。但有一类故障**纠正不了**：上下文里已经堆积了
+伪造的工具结果，模型会把它们当成事实继续推理 —— 再加多少次纠偏提示都是在垃圾上盖楼。
+
+所以 1.1.0 加了熔断。它是**会话级风险评分**，不是一句提示：
+
+| 信号 | 加分 |
+|---|---|
+| 伪调用回合（该会话首次） | **+45** |
+| 伪调用回合（之后每次） | **+25** |
+| `unknown tool` 失败结果（每次） | **+15** |
+
+- **≥ 30 → warn**：开始记账，UI 可见，但仍正常放行
+- **≥ 70 → condemned**：判定报废
+
+**condemned 之后发生什么**：该会话的下一次 `llm/stream` 被**直接短路**——
+`next()` 不再被调用，模型一次都不跑，流里只回一段终止说明，然后 `finish` 收尾。
+同时浏览器端每 3 秒轮询 `/mbfga/api/rot`，弹出血红色全屏 modal：
+
+> 很抱歉,此对话由于AI幻觉或Prompt投毒导致了难以纠正的灾难性调用问题,
+> MakeBigFishGreatAgain已经终止此对话.
+>
+> **发生了什么:** 此对话出现了 2 次把工具调用写成文本（伪调用），涉及不存在的工具：
+> ToolSearch、client_pwsh；经过统计分析,其危险程度已经超过了安全值 70,我们不得不
+> 为了您的Token消耗量和使用体验停用对话避免更大的灾难出现.
+>
+> **我可以做什么:** 使用新对话诊断当前会话ID:session-…,分析故障源.或者如果事态紧急
+> 可以考虑紧停用非必要插件以继续您的任务
+
+弹窗上还有四个按钮，都是为了让你**下一步能立刻动起来**：
+
+| 按钮 | 作用 |
+|---|---|
+| ▸ 技术明细 | 展开风险分、伪调用回合数、unknown tool 次数、逐条 `+45/+25/+15` 依据 |
+| 复制诊断文本 | 把会话 ID + 风险分 + 原因 + 依据拼成一段，直接粘到新对话里 |
+| 复制新对话开场白 | 预填「请诊断会话 `<id>` 的灾难性工具调用故障…并读取会话存档」 |
+| 恢复此会话 | 调 `POST /rot {action:'revive'}` 把分数清零 —— **你确认要冒险时才用** |
+
+> 熔断的设计前提：**有些对话该放弃，而不是该抢救**。
+> 继续往污染上下文里灌 prompt，花的是你的 token，坏的是你的判断。
+
+相关接口：`GET /mbfga/api/rot?sessionId=…` 读实时快照，
+`POST /mbfga/api/rot {action:'revive', sessionId}` 复位；
+`/brakes` 里有独立的 `rotGuard` 开关，`/health` 报 `rot:{condemned,tracked}`。
 
 ---
 
@@ -167,6 +268,12 @@ dsh plugin --profile desktop add ./mbfga-1.0.0.tgz
 [MBFGA] 本地自检：伪调用=无 标记数=0 原生工具调用=3 工具数=47 提问工具=有 goal工具=有
 ```
 
+命中时会明确写出来，包括伪造的工具名：
+
+```
+[MBFGA] 本地自检：伪调用=有 标记数=9 原生工具调用=0 工具数=103 提问工具=有 goal工具=有
+```
+
 ---
 
 ## 高危档位的人类门禁
@@ -205,9 +312,10 @@ dsh plugin --profile desktop add ./mbfga-1.0.0.tgz
 
 ## 面板之外：给运维的仪表盘
 
-- **`/health`** — 档位分布总览（各档多少会话、高危几个、全自动几个）、刹车状态、配置问题告警
+- **`/health`** — 档位分布总览（各档多少会话、高危几个、全自动几个）、刹车状态、熔断统计、配置问题告警
 - **`/meter`** — 每会话 token 记录 + CoT 抽风遥测（怀疑/两难/短块/权限墙/重读/重锚次数）
-- **`/brakes`** — 四道刹车**可单独开关**（想留齿轮但嫌刹车吵？关掉即可）
+- **`/rot`** — 会话报废风险快照（分数/等级/依据），支持 `revive` 复位
+- **`/brakes`** — 五道刹车（含 `rotGuard`）**可单独开关**（想留齿轮但嫌刹车吵？关掉即可）
 - **`/preview?gear=`** — dry-run 预览：如果现在注入会长什么样，**不动任何会话状态**
 - **`/override` + `/override-revert`** — 热改档位文案，可看内置原文对照，可一键回滚
 - **`/audit` + `/audit-export`** — 审计落盘 JSONL，可导出
@@ -218,7 +326,7 @@ dsh plugin --profile desktop add ./mbfga-1.0.0.tgz
 
 ---
 
-## 装它
+## 装它（开发模式）
 
 先**彻底退出** DSH Desktop（它锁着 `node_modules`），然后：
 
@@ -290,12 +398,29 @@ dsh plugin --profile desktop add D:/path/to/mbfga-plugin
 
 ---
 
+## 版本与兼容
+
+当前 **1.1.0**。跨版本策略（重要）：
+
+| 服务 | 是否必需 | 缺了会怎样 |
+|---|---|---|
+| `tools` / `webServer` / `systemPrompt` | **必需**（写进 `inject`） | 缺任一项插件不加载 |
+| `sessionProjections` | 可选（`ctx.get` 探测） | token 记录降级为纯字符估算 |
+| `llm` | 可选（`ctx.get` 探测） | 伪调用检测 / 熔断停止生效，齿轮与其余刹车照常 |
+
+> Cordis 的语义是「必需服务缺失 → 插件整体不加载」。所以只有真正离不开的三项写进
+> `inject`，其余运行时探测。`/health` 的 `optionalServices` 会如实报告本机缺哪一项。
+>
+> 已在 **DSH 1.9.0** 实测：`optionalServices: {sessionProjections: true, llm: true}`。
+
+---
+
 ## 三层真相，别混
 
 | 层 | 是什么 | 改它要不要重启 |
 |---|---|---|
 | **配置 / 文案 / 档位** | patch 配置、prompt override、刹车开关 | 不用，热生效 |
-| **客户端 UI** | 面板、选择器 | 不用（客户端模块会清缓存重载） |
+| **客户端 UI** | 面板、选择器、熔断弹窗 | 不用（客户端模块会清缓存重载） |
 | **宿主逻辑** | `lib/index.js` | **要重启**——DSH 用固定 URL 加载 ESM，模块缓存无法从内部失效 |
 
 > 这也是为什么有 `/reload`：它保存全部运行时状态（档位/授权/计量/override），
@@ -307,13 +432,18 @@ dsh plugin --profile desktop add D:/path/to/mbfga-plugin
 
 - **它约束行为，不保证正确**。齿轮决定"干多少"，硬约束决定"怎么干"，但答案对不对仍取决于模型。
 - **它记录 token，不冒充账单**。真实费用以你的 API 供应商为准。
-- **它干预需要时机**。所有动态刹车都是"下一轮生效"——发现问题时这一轮已经发出去了。
-- **中文 prompt 会更贵**。所以 MBFGA 的注入文本**全部英文**，只有给你看的自检页脚是中文。
+- **它干预需要时机**。四道动态刹车都是"下一轮生效"——发现问题时这一轮已经发出去了。
+  这也是熔断存在的原因：纠正不了的时候，只能止损。
+- **熔断会真的停掉你的对话**。这是设计意图，不是 bug。想继续就点「恢复此会话」，或开新会话。
+- **中文 prompt 会更贵**。所以 MBFGA 的注入文本**全部英文**，只有给你看的自检页脚和弹窗是中文。
+
+---
+
+## 收录情况
+
+- [DSH Marketplace](https://dshmarketplace.dev) — 已提交 Awesome List（PR 待维护者批准）
+- [dsh.pub](https://dsh.pub) — 已提交（等待仓库侧 workflow 修复）
 
 ---
 
 **Make Big Fish Great Again — 因为一条没有牙齿的 prompt，和一句祝福没有区别。**
-## 收录情况
-
-- [DSH Marketplace](https://dshmarketplace.dev) — 已提交 Awesome List
-- [dsh.pub](https://dsh.pub) — 已提交（等待仓库侧 workflow 修复）
