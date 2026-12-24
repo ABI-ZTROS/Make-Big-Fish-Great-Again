@@ -1,6 +1,6 @@
 {
   "name": "mbfga",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Make Big Fish Great Again — seven token-consumption gears (six intensity levels + full auto) plus real-time CoT brakes, invocation-protocol governance, and a meme achievement system. Zero dependencies.",
   "type": "module",
   "main": "./lib/index.js",
@@ -63,9 +63,5 @@
   },
   "author": {
     "name": "THao"
-  },
-  "engines": {
-    "dsh": ">=0.3.0",
-    "node": ">=20"
   }
 }
