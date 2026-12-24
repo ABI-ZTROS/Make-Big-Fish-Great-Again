@@ -121,12 +121,19 @@ const rotU = await getJson('rot?sessionId=sess-rot-unknown2');
 if (rotU.current && rotU.current.score === 15) ok.push('unknown tool result -> +15');
 else fail.push('unknown tool 未加分: ' + JSON.stringify(rotU.current));
 
-// ---- 6) POST revive 复位 ----
+// ---- 6) POST revive -> 20 分钟豁免期（不是清零重来） ----
+// 1.2.0 起 revive 语义变更：保留风险分、授予抢救窗口。清零重来会让已经报废的
+// 上下文被无限延长，等于取消熔断。详细断言见 test/rot_exempt.mjs。
 const rv = await postJson('rot', { action: 'revive', sessionId: SID });
 if (rv.ok) {
   const rot3 = await getJson('rot?sessionId=' + SID);
-  if (rot3.current && rot3.current.score === 0 && rot3.current.level === 'ok' && !rot3.current.condemnedAt) ok.push('revive 复位成功');
-  else fail.push('revive 后状态未复位');
+  const c3 = rot3.current || {};
+  if (c3.score === 70 && c3.level === 'exempt' && c3.exempt === true && c3.revives === 1)
+    ok.push('revive 进入豁免期（分数保留 70 / level=exempt / revives=1）');
+  else fail.push('revive 语义不符: ' + JSON.stringify({ s: c3.score, l: c3.level, e: c3.exempt, r: c3.revives }));
+  if (typeof c3.exemptRemainingMs === 'number' && c3.exemptRemainingMs > 19 * 60 * 1000)
+    ok.push('豁免剩余 ≈ 20 分钟');
+  else fail.push('豁免剩余时间异常: ' + c3.exemptRemainingMs);
 } else fail.push('revive 请求失败');
 
 // ---- 7) 正常流不触发 ----
