@@ -19,6 +19,21 @@
 > 状态文件带 `ver` 字段。读取时版本不匹配直接放弃恢复（不迁移、不猜测），
 > 宁可丢状态也不带病运行。
 
+## [1.2.0] — 2026-12-24
+
+### 报废豁免期（revive 语义变更）
+
+- **行为变更**：`POST /mbfga/api/rot {action:'revive'}` 不再把风险分清零，改为授予 **20 分钟豁免期**。
+  清零等于取消熔断——已报废的上下文可被无限延长，机制形同虚设
+- 豁免期内：会话正常调用模型；风险分冻结（伪调用不再加分）；但伪调用仍登记 NO-FAKE-CALL 待纠正
+- 对话内追加一段同款血红 LaTeX 提示（非弹窗），写明豁免时长、剩余时间、到期后果；只发一次，且只挂在无原生工具调用的终结步上（保护 tool_use/tool_result 相邻性）
+- 客户端新增右下角倒计时浮窗 RotExemptBadge：不挡操作、不抢焦点、本地每秒递减 + 每 3 秒轮询校准；剩余 <= 1 分钟边框变亮红
+- 豁免到期且分数仍 >= 70 → 立即重新终止，提示语改成「豁免期已结束」
+- 修复：二次报废不弹窗。去重键从 condemnedAt 改为 condemnedAt:revives（分数冻结后 condemnedAt 不再变化，旧键会吞掉第二次弹窗）
+- /rot 新增 exempt / exemptRemainingMs / exemptPeriodMs / exemptCount / revivedCount；/health 的 rot 新增 exempt / revived / exemptPeriodMs
+- 新增 test/rot_exempt.mjs（18 项）：计分 → 短路 → 豁免 → 提示只发一次 → 冻结 → 仍纠正 → 统计
+- test/rot_guard.mjs 的 revive 断言按新语义更新
+
 ## [1.1.0] — 2026-12-22
 
 ### 伪调用检测升级（session-e7860373 turn 17 复盘）
