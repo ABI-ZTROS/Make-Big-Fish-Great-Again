@@ -113,16 +113,20 @@ else fail.push('缺少豁免期提示: ' + txt2.slice(0, 200));
 if (txt2.includes('剩余') && txt2.includes('20'))
   ok.push('提示含「剩余」与「20」分钟');
 else fail.push('提示文本缺少剩余时间信息');
-if (txt2.includes('```math') && txt2.includes('#8B0000'))
-  ok.push('提示沿用血红 LaTeX 渲染（非弹窗）');
-else fail.push('提示未使用血红 LaTeX');
+if (txt2.includes('> [MBFGA 会话报废豁免]') && !txt2.includes('```math'))
+  ok.push('提示为纯文本引用（不依赖 KaTeX 渲染）');
+else fail.push('提示不是纯文本形态: ' + txt2.slice(0, 160));
 if (!txt2.includes(TERMINAL_MARK)) ok.push('豁免期内不出现终止话术');
 else fail.push('豁免期内仍出现终止话术');
 
-// ---- 5) 提示只发一次 ----
+// ---- 5) 完整说明只发一次，之后每轮发一行纯文本倒计时 ----
 const t3 = await runStream(SID, [{ type: 'text-delta', index: 0, text: '第二轮回答。' }, { type: 'finish' }]);
-if (!textOf(t3.out).includes(EXEMPT_MARK)) ok.push('豁免提示只发一次（第二轮不再重复）');
-else fail.push('豁免提示被重复追加');
+const txt3 = textOf(t3.out);
+if (!txt3.includes(EXEMPT_MARK)) ok.push('完整豁免说明只发一次（第二轮不再重复）');
+else fail.push('完整豁免说明被重复追加');
+if (txt3.includes('MBFGA 豁免中') && txt3.includes('剩余'))
+  ok.push('第二轮起每轮发纯文本倒计时（不依赖客户端组件）');
+else fail.push('倒计时未出现在第二轮: ' + txt3.slice(0, 160));
 
 // ---- 6) 豁免期内分数冻结 ----
 await runStream(SID, [{ type: 'text-delta', index: 0, text: fakeRound }, { type: 'finish' }]);
