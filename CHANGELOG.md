@@ -19,6 +19,33 @@
 > 状态文件带 `ver` 字段。读取时版本不匹配直接放弃恢复（不迁移、不猜测），
 > 宁可丢状态也不带病运行。
 
+## [1.2.4] - 2026-12-26
+
+### 修复：KaTeX 里的中文渲染成空白（DSH 近期版本丢失 CJK 字体回退）
+
+- **现象**：` ```math ` 围栏里的 `\text{中文}` 显示为空白，看起来像「LaTeX 没渲染」；
+  用户确认旧版本 DSH 能正常显示，说明是近期版本丢失了某层回退
+- **实测定位（逐条可复现）**：
+  1. KaTeX 渲染 `\text{中文}` 时，可视图层给 CJK span 打 class `cjk_fallback`：
+     `<span class="mord textbf cjk_fallback">会话报废风险</span>`（实测 0.18.7 与 0.19.2 一致）
+  2. 该 class 只由 KaTeX 的 buildHTML 添加，**不附带字体定义** —— 字体由宿主页面负责
+  3. 官方 `katex.min.css` 里**没有** `.cjk_fallback` 规则（0.18.7 / 0.19.2 均无）
+  4. DSH 打包的 `app.asar`（380MB）里 `cjk_fallback` 出现 **0 次** —— 宿主也没补这条
+  5. 因此 CJK 字符继承 `.katex{font:1.21em/1.2 KaTeX_Main,Times New Roman,serif}`；
+     KaTeX_Main 无 CJK 字形且无中文字体回退链 -> 浏览器排空白
+
+- **修复**：客户端注入 `.katex .cjk_fallback` 字体栈
+  （`Microsoft YaHei` / `PingFang SC` / `Noto Sans CJK SC` / `SimSun` 等 + `!important`，
+  避免被同权重 `.katex .textrm{font-family:KaTeX_Main}` 覆盖）
+- 注入点：`lib/client.js` 的 `apply(ctx)` 开头调用 `ensureKatexCjkFallback()`，幂等、
+  DOM 不可用时静默跳过（测试环境安全）
+- 效果：**历史消息里那 24 个旧围栏也会恢复显示**，不需要开新会话
+
+### 附带纠正
+
+- 此前笔记里「KaTeX 天生不支持中文」的判断不完整：KaTeX 有 `cjk_fallback` 机制，
+  只是它把这个 class 的字体责任交给了宿主，而 DSH 近期版本没有再提供
+
 ## [1.2.3] - 2026-12-24
 
 ### 新增：/rot 的 clear 动作（彻底清除会话标记）
